@@ -13,16 +13,25 @@ const JWT_SECRET = process.env.JWT_SECRET || "dev-secret";
 const PROFILE_BASE = process.env.PROFILE_SERVICE_BASE;
 const ACCESS_TTL = Number(process.env.ACCESS_TOKEN_TTL_SECONDS) || 900;
 
-const failed = new Map();
 
-// helper to fetch user record from profile service
+
 async function getUser(username) {
-  const res = await axios.get(`${PROFILE_BASE}/users/${encodeURIComponent(username)}`);
+  const url = `${PROFILE_BASE}/users/${encodeURIComponent(username)}`;
+  const res = await axios.get(url);
   return res.data;
 }
 
 function createToken(payload) {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TTL });
+}
+
+function createAuthResponse(user) {
+  const token = createToken({ sub: user.id, roles: user.roles });
+  const { exp } = jwt.decode(token);
+  return {
+    accessToken: token,
+    expiresAt: new Date(exp * 1000).toISOString()
+  };
 }
 
 // POST /login
@@ -35,9 +44,8 @@ app.post("/login", async (req, res) => {
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) return res.status(401).json({ error: "invalid_credentials" });
 
-    const token = createToken({ sub: user.id, roles: user.roles });
-    const { exp } = jwt.decode(token);
-    res.status(200).json({ accessToken: token, expiresAt: new Date(exp * 1000).toISOString() });
+    const authResponse = createAuthResponse(user);
+    res.status(200).json(authResponse);
   } catch (err) {
     res.status(401).json({ error: "invalid_credentials" });
   }
